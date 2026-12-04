@@ -56,11 +56,13 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 3px}
 .sec span{flex:1}
 .tip{font-size:.85rem;color:var(--mut)}
 #toast{position:fixed;inset-inline:16px;bottom:calc(140px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;z-index:20;display:none;text-align:center}
+.kp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.kp b{font-size:1.25rem}.tb{width:100%;border-collapse:collapse}.tb td{padding:7px 4px;border-bottom:1px solid var(--line)}.tb td:last-child{text-align:left;white-space:nowrap}
+.live{outline:3px solid var(--brass);outline-offset:2px}
 .mic.on{background:var(--red)}
 </style>
 </head>
 <body>
-<header><h1>مكتبتي الشخصية</h1><div class="stats" id="stats"></div></header>
+<header><h1>مكتبتي الشخصية</h1></header>
 <main id="main"></main>
 <div class="fabs">
   <button class="fab" id="fmic" aria-label="إضافة كتاب بالصوت">🎤</button>
@@ -71,6 +73,7 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 3px}
   <button data-v="wish"><b>🛒</b>الشراء</button>
   <button data-v="lent"><b>🤝</b>الإعارة</button>
   <button data-v="sec"><b>🗂️</b>الأقسام</button>
+  <button data-v="stat"><b>📊</b>الإحصاءات</button>
   <button data-v="more"><b>⚙️</b>المزيد</button>
 </nav>
 <dialog id="dlg">
@@ -79,7 +82,7 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 3px}
       <strong id="dt">كتاب جديد</strong>
       <button type="button" class="btn alt mic" id="mic">🎤 املأ بالصوت</button>
     </div>
-    <p class="tip" id="miclab">مثال: «الحرب والسلام، المؤلف تولستوي، القسم روايات، بسعر 120»</p>
+    <p class="tip" id="miclab">اضغط على أي خانة ثم تكلّم لتكتب فيها، أو قل اسم الخانة وهي تنتقل تلقائيًا. مثال: «الحرب والسلام، المؤلف تولستوي، القسم روايات، بسعر 120». ويظهر إطار ذهبي حول الخانة التي تكتب فيها الآن.</p>
     <label>عنوان الكتاب</label><input id="f-title" required>
     <label>المؤلف</label><input id="f-author">
     <div class="g2">
@@ -116,12 +119,10 @@ function save(){S.updated=Date.now();persist();render();clearTimeout(timer);time
 function push(){if(db&&user)db.doc('libraries/'+user.uid).set({json:JSON.stringify(S),updated:S.updated}).catch(()=>{})}
 
 function render(){
-  const own=S.books.filter(b=>b.status!=='wish');
-  $('#stats').textContent=`${n(own.length)} كتاب · ${n(own.reduce((a,b)=>a+(+b.price||0),0))} ج.م`;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
-  $('.fabs').style.display=(view==='sec'||view==='more')?'none':'flex';
+  $('.fabs').style.display=(view==='sec'||view==='more'||view==='stat')?'none':'flex';
   $('#secs').innerHTML=S.sections.map(s=>`<option value="${esc(s)}">`).join('');
-  ({sec:rSec,more:rMore})[view]?({sec:rSec,more:rMore})[view]():rList();
+  ({sec:rSec,more:rMore,stat:rStat})[view]?({sec:rSec,more:rMore,stat:rStat})[view]():rList();
 }
 function rList(){
   let b=S.books.filter(x=>view==='wish'?x.status==='wish':view==='lent'?!!x.lent:x.status!=='wish');
@@ -142,6 +143,20 @@ function rList(){
 function card(b){return`<div class="book" data-id="${b.id}" style="--c:${col(b.section)}"><h3>${esc(b.title)}</h3><div class="au">${esc(b.author)}</div>
 <div class="row">${b.section?`<span class="tag">${esc(b.section)}</span>`:''}${b.price?`<span class="price">${n(b.price)} ج.م</span>`:''}${b.date?`<span>${dt(b.date)}</span>`:''}${b.lent?`<span class="lent">معار إلى ${esc(b.lent)}</span><button class="btn alt" data-a="ret">تم الإرجاع</button>`:''}${b.status==='wish'?`<button class="btn alt" data-a="buy">تم الشراء</button>`:''}</div></div>`}
 
+function rStat(){
+  const own=S.books.filter(b=>b.status!=='wish'),wish=S.books.filter(b=>b.status==='wish');
+  const sum=a=>a.reduce((t,b)=>t+(+b.price||0),0),m=v=>n(v)+' ج.م';
+  const yr={};own.forEach(b=>{if(b.date&&+b.price){const y=b.date.slice(0,4);yr[y]=(yr[y]||0)+(+b.price)}});
+  const ys=Object.keys(yr).sort().reverse(),cy=String(new Date().getFullYear());
+  const avg=ys.length?Object.values(yr).reduce((a,b)=>a+b,0)/ys.length:0;
+  const noP=wish.filter(b=>!+b.price).length;
+  const secs=[...S.sections,...(own.some(b=>!b.section)?['']:[])].map(s=>{const l=own.filter(b=>(b.section||'')===s);return`<tr><td>${esc(s||'بدون قسم')}</td><td>${n(l.length)} كتاب</td><td>${m(sum(l))}</td></tr>`}).join('');
+  const box=(l,v)=>`<div class="card" style="margin:0"><div class="tip">${l}</div><b>${v}</b></div>`;
+  $('#main').innerHTML=`<div class="kp">${box('كتب مكتبتي',n(own.length))}${box('إجمالي ما صرفته',m(sum(own)))}${box('كتب تريد شراءها',n(wish.length))}${box('كتب معارة',n(S.books.filter(b=>b.lent).length))}</div>
+  <div class="card"><h2>ميزانية الشراء</h2><p style="margin:0">ثمن الكتب التي تريد شراءها: <b>${m(sum(wish))}</b></p>${noP?`<p class="tip">${n(noP)} كتاب في القائمة بدون سعر، أضف سعرها ليكتمل الحساب.</p>`:''}<p style="margin:8px 0 0">مصروفك هذا العام: <b>${m(yr[cy]||0)}</b></p>${ys.length?`<p style="margin:4px 0 0">متوسط مصروفك السنوي: <b>${m(Math.round(avg))}</b></p>`:''}</div>
+  <div class="card"><h2>المصروف حسب السنة</h2>${ys.length?`<table class="tb">${ys.map(y=>`<tr><td>${n(y).replace(/[,٬]/g,'')}</td><td>${m(yr[y])}</td></tr>`).join('')}</table>`:'<p class="tip">أضف سعر وتاريخ شراء لكتبك لتظهر هنا.</p>'}</div>
+  <div class="card"><h2>حسب القسم</h2><table class="tb">${secs}</table></div>`;
+}
 function rSec(){
   const cnt=s=>S.books.filter(b=>b.section===s).length;
   $('#main').innerHTML=`<div class="card"><h2>الأقسام</h2>${S.sections.map((s,i)=>`<div class="sec"><span style="border-inline-start:6px solid ${col(s)};padding-inline-start:8px">${esc(s)} <small class="tip">(${n(cnt(s))})</small></span><button class="btn alt" data-o="go" data-i="${i}">عرض</button><button class="btn alt" data-o="ren" data-i="${i}">تسمية</button><button class="btn del" data-o="rm" data-i="${i}">حذف</button></div>`).join('')}</div>
@@ -154,21 +169,24 @@ function rSec(){
 }
 function rMore(){
   const inst=installEv?`<button class="btn" id="inst">تثبيت التطبيق على هذا الجهاز</button>`:'<p class="tip">للتثبيت: من كروم اختر «تثبيت التطبيق»، ومن Safari على الماك اختر «Add to Dock».</p>';
-  $('#main').innerHTML=`<div class="card"><h2>الحساب والمزامنة</h2>${!window.FIREBASE_CONFIG?'<p class="tip">المزامنة غير مفعّلة بعد: ضع إعدادات Firebase في الملف firebase-config.js.</p>':user?`<p>مسجّل باسم <b dir="ltr">${esc(user.email)}</b></p><p class="tip">تتزامن مكتبتك تلقائيًا، وتعمل بدون إنترنت وتتزامن عند عودته.</p><button class="btn alt" id="out">تسجيل الخروج</button>`:`<label>البريد الإلكتروني</label><input id="em" type="email" dir="ltr" autocomplete="email"><label>كلمة المرور</label><input id="pw" type="password" dir="ltr" autocomplete="current-password"><div class="acts"><button class="btn" id="in">دخول</button><button class="btn alt" id="up">إنشاء حساب</button></div><p class="tip">${esc(fbMsg)||'سجّل دخولك من أي جهاز لاسترجاع كل بياناتك.'}</p>`}</div>
+  $('#main').innerHTML=`<div class="card"><h2>الحساب والمزامنة</h2>${!window.FIREBASE_CONFIG?'<p class="tip">المزامنة غير مفعّلة بعد: ضع إعدادات Firebase في الملف firebase-config.js.</p>':user?`<p>مسجّل باسم <b dir="ltr">${esc(user.email)}</b></p><p class="tip">تتزامن مكتبتك تلقائيًا، وتعمل بدون إنترنت وتتزامن عند عودته.</p><button class="btn alt" id="out">تسجيل الخروج</button>`:`<button class="btn" id="gg">الدخول بحساب Google</button><p class="tip">أو بالبريد وكلمة المرور:</p><label>البريد الإلكتروني</label><input id="em" type="email" dir="ltr" autocomplete="email"><label>كلمة المرور</label><input id="pw" type="password" dir="ltr" autocomplete="current-password"><div class="acts"><button class="btn" id="in">دخول</button><button class="btn alt" id="up">إنشاء حساب</button><button class="btn del" id="fg">نسيت كلمة المرور</button></div><p class="tip">${esc(fbMsg)||'سجّل دخولك من أي جهاز لاسترجاع كل بياناتك.'}</p>`}</div>
   <div class="card"><h2>نسخة احتياطية</h2><div class="acts"><button class="btn" id="exp">تصدير ملف</button><button class="btn alt" id="imp">استيراد ملف</button></div><input id="file" type="file" accept=".json" hidden></div>
   <div class="card"><h2>التطبيق</h2>${inst}</div>`;
   const E=e=>$(e);
   if(E('#inst'))E('#inst').onclick=()=>installEv.prompt();
   if(E('#out'))E('#out').onclick=()=>auth.signOut();
   const cred=f=>()=>{fbMsg='';f($('#em').value.trim(),$('#pw').value).catch(e=>{fbMsg='تعذّر الدخول: تحقق من البيانات والاتصال بالإنترنت.';rMore()})};
-  if(E('#in')){E('#in').onclick=cred((a,b)=>auth.signInWithEmailAndPassword(a,b));E('#up').onclick=cred((a,b)=>auth.createUserWithEmailAndPassword(a,b))}
-  E('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='مكتبتي-'+new Date().toISOString().slice(0,10)+'.json';a.click()};
+  if(E('#gg'))E('#gg').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>{fbMsg='تعذّر الدخول بحساب Google. تأكد من تفعيله في Firebase ومن الاتصال بالإنترنت.';rMore()});
+  if(E('#in')){E('#in').onclick=cred((a,b)=>auth.signInWithEmailAndPassword(a,b));E('#up').onclick=cred((a,b)=>auth.createUserWithEmailAndPassword(a,b));E('#fg').onclick=()=>{const m=$('#em').value.trim();if(!m)return toast('اكتب بريدك أولًا ثم اضغط نسيت كلمة المرور');auth.sendPasswordResetEmail(m).then(()=>toast('أرسلنا رابط تغيير كلمة المرور إلى بريدك. راجع الوارد أو الرسائل المزعجة.')).catch(()=>toast('تعذّر الإرسال: تحقق من البريد والاتصال بالإنترنت.'))}}
+  E('#exp').onclick=async()=>{const nm='مكتبتي-'+new Date().toISOString().slice(0,10)+'.json',txt=JSON.stringify(S,null,1),f=new File([txt],nm,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nm;a.click()};
   E('#imp').onclick=()=>E('#file').click();
   E('#file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.books))throw 0;if(!confirm('سيحل هذا الملف محل البيانات الحالية. متابعة؟'))return;S={books:d.books,sections:d.sections||DEF.slice(),updated:0};save();toast('تم الاستيراد')}catch{toast('ملف غير صالح')}};
 }
 
 /* نافذة الكتاب */
-function openD(id,pre){
+function openD(id,pre){lastF=null;
   editId=id||null;const b=(id&&S.books.find(x=>x.id===id))||{status:view==='wish'?'wish':'own',date:view==='wish'?'':new Date().toISOString().slice(0,10)};
   const v={...b,...pre};
   $('#dt').textContent=id?'تعديل الكتاب':'كتاب جديد';
@@ -202,19 +220,36 @@ function parse(t){
     else if(/قسم|تصنيف/.test(k)){o.section=S.sections.find(s=>v.includes(s)||s.includes(v))||v}
     else o.author=v}
   return o}
+let rec=null,stopped=true,lastF=null,tgt='f-title',seen={};
+const TX=['f-title','f-author','f-section','f-price','f-lent','f-notes'];
+const KW=[[/^(اسم الكتاب|عنوان الكتاب|العنوان|عنوانه)$/,'f-title'],[/^(المؤلف|تأليف|للكاتب|الكاتب|للمؤلف)$/,'f-author'],[/^(القسم|قسم|تصنيف)$/,'f-section'],[/^(بسعر|السعر|سعره|بمبلغ)$/,'f-price'],[/^(ملاحظات|ملاحظة)$/,'f-notes'],[/^(أعرته إلى|معار إلى|استعاره|استعارها)$/,'f-lent']];
+const KRE=/(?:^|\s)(اسم الكتاب|عنوان الكتاب|العنوان|عنوانه|المؤلف|تأليف|للكاتب|الكاتب|للمؤلف|القسم|قسم|تصنيف|بسعر|السعر|سعره|بمبلغ|ملاحظات|ملاحظة|أعرته إلى|معار إلى|استعاره|استعارها)\s+/;
+function setT(id){document.querySelectorAll('.live').forEach(x=>x.classList.remove('live'));tgt=id;if(rec)$('#'+id).classList.add('live')}
+$('#dlg').addEventListener('focusin',e=>{if(TX.includes(e.target.id)){lastF=e.target.id;if(rec)setT(e.target.id)}});
+function put(id,t){
+  t=t.replace(/[,،.]\s*$/,'').trim();if(!t)return;const el=$('#'+id);
+  if(id==='f-price'){const m=t.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/\d+(\.\d+)?/);if(m)el.value=m[0];return}
+  if(id==='f-section')t=S.sections.find(x=>t.includes(x)||x.includes(t))||t;
+  el.value=(seen[id]&&el.value)?el.value+' '+t:t;seen[id]=1}
+function handle(txt){
+  const p=txt.trim().split(KRE);
+  if(p[0])put(tgt,p[0]);
+  for(let i=1;i<p.length;i+=2){const id=KW.find(k=>k[0].test(p[i]))[1];setT(id);put(id,p[i+1]||'')}}
 function listen(){
+  const m=$('#mic');
+  if(rec){stopped=true;rec.stop();return}
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!R)return toast('هذا المتصفح لا يدعم التعرف على الصوت. جرّب كروم.');
   if(!navigator.onLine)return toast('الإدخال الصوتي يحتاج اتصالًا بالإنترنت.');
-  const r=new R();r.lang='ar-EG';r.interimResults=false;const m=$('#mic');
-  r.onstart=()=>{m.classList.add('on');m.textContent='⏺ أسمعك…'};
-  r.onend=()=>{m.classList.remove('on');m.textContent='🎤 املأ بالصوت'};
-  r.onerror=e=>toast(e.error==='not-allowed'?'اسمح للتطبيق باستخدام الميكروفون.':'لم أسمع شيئًا، حاول مرة أخرى.');
-  r.onresult=e=>{const o=parse(e.results[0][0].transcript);
-    if(o.title)$('#f-title').value=o.title;if(o.author)$('#f-author').value=o.author;
-    if(o.section)$('#f-section').value=o.section;if(o.price)$('#f-price').value=o.price;
-    toast('راجع البيانات ثم اضغط حفظ')};
-  r.start()}
+  stopped=false;seen={};tgt=lastF||'f-title';
+  const go=()=>{const r=new R();rec=r;let done=0;r.lang='ar-EG';r.continuous=true;r.interimResults=false;
+    r.onstart=()=>{m.classList.add('on');m.textContent='⏹ إيقاف';setT(tgt)};
+    r.onresult=e=>{for(let i=done;i<e.results.length;i++)if(e.results[i].isFinal){handle(e.results[i][0].transcript);done=i+1}};
+    r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){stopped=true;toast('اسمح للتطبيق باستخدام الميكروفون.')}};
+    r.onend=()=>{if(!stopped){setTimeout(go,150);return}rec=null;document.querySelectorAll('.live').forEach(x=>x.classList.remove('live'));m.classList.remove('on');m.textContent='🎤 املأ بالصوت';toast('راجع البيانات ثم اضغط حفظ')};
+    r.start()};
+  go()}
+$('#dlg').addEventListener('close',()=>{if(rec){stopped=true;rec.stop()}});
 
 /* Firebase */
 const load=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
